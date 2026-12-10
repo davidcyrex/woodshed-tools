@@ -36,6 +36,10 @@ function persist(): void {
   }
 }
 
+export function getGlobalBpm(): number {
+  return state.bpm
+}
+
 export function setGlobalBpm(bpm: number): void {
   state = { ...state, bpm: Math.max(20, Math.min(320, Math.round(bpm))) }
   persist()

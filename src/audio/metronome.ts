@@ -10,6 +10,9 @@ export interface MetronomeConfig {
 
 export type BeatListener = (beat: number, time: number) => void
 
+/** Called on the audio clock for every beat: running beat count, beat in bar, time. */
+export type BeatHook = (absBeat: number, beatNumber: number, time: number) => void
+
 /**
  * Metronome that fires every 8th note so Tone.Transport.swing (set on the
  * '8n' subdivision) actually offsets the offbeat. Only the on-beat (the
@@ -26,6 +29,7 @@ export class Metronome {
   private step = 0
   private running = false
   private listener: BeatListener | null = null
+  private hook: BeatHook | null = null
 
   config: MetronomeConfig
 
@@ -65,6 +69,10 @@ export class Metronome {
     this.listener = listener
   }
 
+  setBeatHook(hook: BeatHook | null): void {
+    this.hook = hook
+  }
+
   private createLoop(): Tone.Loop {
     // Loop every 8th note so Tone.Transport swing on '8n' affects timing.
     return new Tone.Loop((time) => {
@@ -73,6 +81,7 @@ export class Metronome {
       if (isOnBeat) {
         const accent = this.config.accentBeats.includes(beatNumber)
         this.click.play(accent ? 'strong' : 'normal', time)
+        this.hook?.(this.step / 2, beatNumber, time)
         const captured = beatNumber
         Tone.getDraw().schedule(() => {
           this.listener?.(captured, time)

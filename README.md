@@ -13,7 +13,8 @@ Metronome and tuner, pulled out of Woodshed as a standalone iOS app.
 ## Layout
 
 - `src/App.tsx` - tab switch (Metronome / Tuner). Each view tears down its audio on unmount.
-- `src/components/MetronomeView.tsx` - tempo, presets, swing, accent 2 & 4, start/stop. Holds a screen wake lock while clicking.
+- `src/components/MetronomeView.tsx` - tempo, swing, meter, accent, chord progression loop (key cycle, tempo increase per pass), start/stop. Holds a screen wake lock while clicking.
+- `src/lib/progressions.ts` - progression list (scale degrees), chord spelling and voicing. `src/audio/progressionPlayer.ts` plays them off the metronome's beat hook.
 - `src/components/TunerView.tsx` - mic tuner, starts on open, releases the mic on leave.
 - `src/audio/` - `metronome.ts`, `click.ts`, `pitchDetect.ts`, `sharedMicPitch.ts`, `context.ts` (iOS audio session handling)
 - `src/lib/globalTempo.ts` - persisted bpm + swing
