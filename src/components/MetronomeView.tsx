@@ -17,6 +17,11 @@ const TEMPO_LANDMARKS: Landmark[] = Array.from({ length: 10 }, (_, i) => {
   return { value, label: `${value} BPM` }
 })
 const TEMPO_SNAP = 6
+// 20 to 220 puts 120 in the middle of the slider. Faster tempos (up to
+// MAX_BPM) are still reachable with +, tap tempo and the per-pass increase;
+// the thumb then rests at the right end.
+const SLIDER_MIN_BPM = 20
+const SLIDER_MAX_BPM = 220
 
 type Meter = 'binary' | 'ternary'
 
@@ -340,8 +345,8 @@ export function MetronomeView() {
           <Slider
             label="Tempo"
             value={bpm}
-            min={40}
-            max={MAX_BPM}
+            min={SLIDER_MIN_BPM}
+            max={SLIDER_MAX_BPM}
             onChange={setBpm}
             landmarks={TEMPO_LANDMARKS}
             snap={TEMPO_SNAP}
@@ -528,11 +533,11 @@ export function MetronomeView() {
               onClick={toggleChords}
               className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-3.5 text-left"
             >
-              <span className="text-[15px] text-white">Click only</span>
+              <span className="text-[15px] text-white">Practice a progression</span>
               <span className="text-text-muted truncate text-[12px]">
                 {picked
-                  ? `Turn on to play ${picked.name} in ${keyName(progSettings.keyPc, picked.mode)}${picked.mode === 'minor' ? 'm' : ''}`
-                  : 'Turn on to play over a chord progression'}
+                  ? `${picked.name} in ${keyName(progSettings.keyPc, picked.mode)}${picked.mode === 'minor' ? 'm' : ''}`
+                  : 'Chords play along with the click'}
               </span>
             </button>
           )}
