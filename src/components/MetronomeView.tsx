@@ -441,11 +441,15 @@ export function MetronomeView() {
             </span>
           </button>
 
+          {/* Only shown while chords are on. Hidden rather than removed, so
+              the row keeps its height and the switch never moves. */}
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
             aria-haspopup="dialog"
-            className="border-border bg-surface/40 active:border-accent flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors"
+            aria-hidden={!prog}
+            tabIndex={prog ? 0 : -1}
+            className={`${prog ? '' : 'invisible'} border-border bg-surface/40 active:border-accent flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors`}
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-text-muted text-[10px] tracking-[0.3em]" style={mono}>
