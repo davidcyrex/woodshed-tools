@@ -3,17 +3,24 @@ import { Metronome } from '../audio/metronome'
 import { ProgressionPlayer, type ChordPosition } from '../audio/progressionPlayer'
 import { ensureAudioStarted } from '../audio/context'
 import { getGlobalBpm, useGlobalTempo } from '../lib/globalTempo'
-import {
-  PROGRESSION_GROUPS,
-  PROGRESSIONS,
-  chordSymbol,
-  findProgression,
-  keyName,
-  keyNames,
-} from '../lib/progressions'
+import { chordSymbol, findProgression, keyName } from '../lib/progressions'
 import { acquireWakeLock, releaseWakeLock } from '../lib/wakelock'
 import { PlayIcon, StopIcon } from './icons'
+import { ProgressionPicker } from './ProgressionPicker'
+import { Slider, type Landmark } from './Slider'
 import { display, mono } from './styles'
+
+// The common tempos, marked on the slider. The thumb sticks to them when the
+// finger comes within TEMPO_SNAP bpm.
+const TEMPO_LANDMARKS: Landmark[] = [
+  { value: 60, label: 'Largo' },
+  { value: 76, label: 'Adagio' },
+  { value: 100, label: 'Andante' },
+  { value: 120, label: 'Moderato' },
+  { value: 144, label: 'Allegro' },
+  { value: 180, label: 'Presto' },
+]
+const TEMPO_SNAP = 4
 
 type Meter = 'binary' | 'ternary'
 
@@ -124,6 +131,7 @@ export function MetronomeView() {
   const rotationStep = ROTATIONS.find((r) => r.id === progSettings.rotation)!.step
   const tempoStep = TEMPO_STEPS.find((t) => t.id === progSettings.tempoStep)!.step
   const [chordPos, setChordPos] = useState<ChordPosition | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
   // Tempo at Start, restored on Stop when the tempo climbs each pass, so the
   // next run begins where the player set it.
   const startBpmRef = useRef<number | null>(null)
@@ -254,8 +262,6 @@ export function MetronomeView() {
   const stepBtn =
     'border-border text-text-muted active:border-accent active:text-white inline-flex size-[clamp(2.25rem,6cqh,2.75rem)] shrink-0 items-center justify-center rounded-xl border text-lg transition-colors'
   const label = 'text-text-muted text-[11px] tracking-[0.3em]'
-  const select =
-    'border-border bg-surface/40 min-w-0 appearance-none rounded-lg border px-3 py-[clamp(0.375rem,1.2cqh,0.5rem)] text-[13px] text-white'
 
   const shownKey = chordPos?.keyPc ?? progSettings.keyPc
 
@@ -311,7 +317,7 @@ export function MetronomeView() {
       </div>
 
       {/* Tempo controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <button
           type="button"
           onClick={() => setBpm(bpm - 1)}
@@ -321,15 +327,18 @@ export function MetronomeView() {
         >
           −
         </button>
-        <input
-          type="range"
-          min={40}
-          max={MAX_BPM}
-          value={bpm}
-          onChange={(e) => setBpm(Number(e.target.value))}
-          className="min-w-0 flex-1 accent-[var(--color-accent)]"
-          aria-label="Tempo"
-        />
+        <div className="flex min-w-0 flex-1 pt-1">
+          <Slider
+            label="Tempo"
+            value={bpm}
+            min={40}
+            max={MAX_BPM}
+            onChange={setBpm}
+            landmarks={TEMPO_LANDMARKS}
+            snap={TEMPO_SNAP}
+            log
+          />
+        </div>
         <button
           type="button"
           onClick={() => setBpm(bpm + 1)}
@@ -347,14 +356,12 @@ export function MetronomeView() {
           <span className={`${label} w-14 shrink-0`} style={mono}>
             SWING
           </span>
-          <input
-            type="range"
+          <Slider
+            label="Swing"
+            value={Math.round(swing * 100)}
             min={0}
             max={100}
-            value={Math.round(swing * 100)}
-            onChange={(e) => setSwing(Number(e.target.value) / 100)}
-            className="min-w-0 flex-1 accent-[var(--color-accent)]"
-            aria-label="Swing"
+            onChange={(v) => setSwing(v / 100)}
           />
           <span
             className="w-10 shrink-0 text-right text-[13px] tabular-nums text-white"
@@ -389,42 +396,42 @@ export function MetronomeView() {
 
       {/* Progression */}
       <div className="border-border flex flex-col gap-[clamp(0.5rem,1.6cqh,0.875rem)] border-t pt-[clamp(0.625rem,2cqh,1rem)]">
-        <div className="flex items-center gap-2">
-          <select
-            value={progSettings.progId ?? ''}
-            onChange={(e) => updateProg({ progId: e.target.value || null })}
-            aria-label="Chord progression"
-            className={`${select} flex-1`}
-            style={mono}
-          >
-            <option value="">Click only, no chords</option>
-            {PROGRESSION_GROUPS.map((g) => (
-              <optgroup key={g} label={g}>
-                {PROGRESSIONS.filter((p) => p.group === g).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          aria-haspopup="dialog"
+          className="border-border bg-surface/40 active:border-accent flex w-full items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-text-muted text-[10px] tracking-[0.3em]" style={mono}>
+              PROGRESSION
+            </span>
+            <span className="truncate text-[15px] text-white">
+              {prog ? prog.name : 'Click only'}
+            </span>
+          </span>
           {prog && (
-            <select
-              value={progSettings.keyPc}
-              onChange={(e) => updateProg({ keyPc: Number(e.target.value) })}
-              aria-label="Key"
-              className={`${select} w-[5.5rem] shrink-0`}
-              style={mono}
+            <span
+              className="bg-accent/15 text-accent shrink-0 rounded-lg px-2.5 py-1 text-[15px]"
+              style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
             >
-              {keyNames(prog.mode).map((n, pc) => (
-                <option key={pc} value={pc}>
-                  {n}
-                  {prog.mode === 'minor' ? 'm' : ''}
-                </option>
-              ))}
-            </select>
+              {keyName(progSettings.keyPc, prog.mode)}
+              {prog.mode === 'minor' ? 'm' : ''}
+            </span>
           )}
-        </div>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="text-text-muted size-4 shrink-0"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
 
         {prog && (
           <>
@@ -484,6 +491,19 @@ export function MetronomeView() {
           </>
         )}
       </div>
+
+      {pickerOpen && (
+        <ProgressionPicker
+          progId={progSettings.progId}
+          keyPc={progSettings.keyPc}
+          onPick={(id) => {
+            updateProg({ progId: id })
+            setPickerOpen(false)
+          }}
+          onKey={(pc) => updateProg({ keyPc: pc })}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
 
       {/* Start / stop */}
       <button
