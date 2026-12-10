@@ -41,7 +41,7 @@ export function getGlobalBpm(): number {
 }
 
 export function setGlobalBpm(bpm: number): void {
-  state = { ...state, bpm: Math.max(20, Math.min(320, Math.round(bpm))) }
+  state = { ...state, bpm: Math.max(10, Math.min(320, Math.round(bpm))) }
   persist()
   listeners.forEach((l) => l())
 }

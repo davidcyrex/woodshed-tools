@@ -3,6 +3,7 @@ import { Metronome } from '../audio/metronome'
 import { ProgressionPlayer, type ChordPosition } from '../audio/progressionPlayer'
 import { ensureAudioStarted } from '../audio/context'
 import { getGlobalBpm, useGlobalTempo } from '../lib/globalTempo'
+import { TEMPO_MAX, TEMPO_MIN, tempoToRatio } from '../lib/tempoScale'
 import { chordSymbol, findProgression, keyName } from '../lib/progressions'
 import { acquireWakeLock, releaseWakeLock } from '../lib/wakelock'
 import { PlayIcon, StopIcon } from './icons'
@@ -10,18 +11,14 @@ import { ProgressionPicker } from './ProgressionPicker'
 import { Slider, type Landmark } from './Slider'
 import { display, mono } from './styles'
 
-// Tempo milestones every 20 bpm, marked on the slider. The thumb sticks to
-// them when the finger comes within TEMPO_SNAP bpm.
-const TEMPO_LANDMARKS: Landmark[] = Array.from({ length: 10 }, (_, i) => {
+// Tempo milestones every 20 bpm from 40 to 240, numbered every 40 so the
+// labels stay readable where the bell-curve scale squeezes the fast end. The
+// thumb sticks to them when the finger comes within TEMPO_SNAP_PX.
+const TEMPO_LANDMARKS: Landmark[] = Array.from({ length: 11 }, (_, i) => {
   const value = 40 + i * 20
-  return { value, label: `${value} BPM` }
+  return { value, label: `${value} BPM`, numbered: value % 40 === 0 }
 })
-const TEMPO_SNAP = 6
-// 20 to 220 puts 120 in the middle of the slider. Faster tempos (up to
-// MAX_BPM) are still reachable with +, tap tempo and the per-pass increase;
-// the thumb then rests at the right end.
-const SLIDER_MIN_BPM = 20
-const SLIDER_MAX_BPM = 220
+const TEMPO_SNAP_PX = 9
 
 type Meter = 'binary' | 'ternary'
 
@@ -62,7 +59,7 @@ const TEMPO_STEPS: { id: string; label: string; step: number }[] = [
   { id: '10', label: '+10', step: 10 },
 ]
 
-const MAX_BPM = 280
+const MAX_BPM = TEMPO_MAX
 
 interface ProgressionSettings {
   /** Last progression picked; kept while chords are off so On brings it back. */
@@ -262,7 +259,7 @@ export function MetronomeView() {
     setTapCount(times.length)
     if (times.length >= 2) {
       const avgMs = (times[times.length - 1]! - times[0]!) / (times.length - 1)
-      setBpm(Math.max(40, Math.min(MAX_BPM, 60000 / avgMs)))
+      setBpm(Math.max(TEMPO_MIN, Math.min(MAX_BPM, 60000 / avgMs)))
     }
     window.clearTimeout(tapResetRef.current)
     tapResetRef.current = window.setTimeout(() => {
@@ -345,11 +342,12 @@ export function MetronomeView() {
           <Slider
             label="Tempo"
             value={bpm}
-            min={SLIDER_MIN_BPM}
-            max={SLIDER_MAX_BPM}
+            min={TEMPO_MIN}
+            max={TEMPO_MAX}
+            scale={tempoToRatio}
             onChange={setBpm}
             landmarks={TEMPO_LANDMARKS}
-            snap={TEMPO_SNAP}
+            snapPx={TEMPO_SNAP_PX}
           />
         </div>
         <button

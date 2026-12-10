@@ -4,6 +4,8 @@ import { mono } from './styles'
 export interface Landmark {
   value: number
   label: string
+  /** Print the number under the tick. Off for minor ticks between them. */
+  numbered?: boolean
 }
 
 /**
@@ -11,8 +13,12 @@ export interface Landmark {
  * exactly (a native range input puts its thumb wherever the browser likes).
  *
  * While dragging, the value sticks to a landmark once the finger is within
- * `snap` units of it. Tapping a landmark label jumps straight to it. Arrow
- * keys still step by 1, so every value stays reachable.
+ * `snapPx` pixels of it. The zone shrinks where landmarks crowd together, so
+ * values between two close ticks stay reachable. Tapping a number jumps
+ * straight to it. Arrow keys still step by 1.
+ *
+ * `scale` maps a value to 0..1 along the track; it must be increasing.
+ * Linear when left out.
  */
 export function Slider({
   value,
@@ -21,8 +27,8 @@ export function Slider({
   onChange,
   label,
   landmarks = [],
-  snap = 0,
-  log = false,
+  snapPx = 0,
+  scale,
 }: {
   value: number
   min: number
@@ -30,31 +36,50 @@ export function Slider({
   onChange: (v: number) => void
   label: string
   landmarks?: Landmark[]
-  snap?: number
-  /** Log scale: gives the slow and middle tempos more room than the fast end. */
-  log?: boolean
+  snapPx?: number
+  scale?: (v: number) => number
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null)
   const toRatio = (v: number) => {
     const c = Math.min(max, Math.max(min, v))
-    return log ? Math.log(c / min) / Math.log(max / min) : (c - min) / (max - min)
+    return scale ? scale(c) : (c - min) / (max - min)
   }
-  const fromRatio = (r: number) => (log ? min * Math.pow(max / min, r) : min + r * (max - min))
+  // Inverse of toRatio by bisection, so any increasing scale works.
+  const fromRatio = (r: number) => {
+    let lo = min
+    let hi = max
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2
+      if (toRatio(m) < r) lo = m
+      else hi = m
+    }
+    return (lo + hi) / 2
+  }
   const pct = (v: number) => toRatio(v) * 100
 
   function valueAt(clientX: number): number {
     const rect = trackRef.current!.getBoundingClientRect()
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+    // The ends of a curved scale pack several values per pixel; a finger
+    // near either end means the end itself.
+    const EDGE_PX = 4
+    if (ratio * rect.width <= EDGE_PX) return min
+    if ((1 - ratio) * rect.width <= EDGE_PX) return max
     const raw = Math.round(fromRatio(ratio))
+    const px = (v: number) => toRatio(v) * rect.width
     let best: number | null = null
-    for (const l of landmarks) {
-      if (
-        Math.abs(l.value - raw) <= snap &&
-        (best === null || Math.abs(l.value - raw) < Math.abs(best - raw))
-      ) {
+    let bestDist = Infinity
+    landmarks.forEach((l, i) => {
+      const gaps = [landmarks[i - 1], landmarks[i + 1]]
+        .filter((n): n is Landmark => !!n)
+        .map((n) => Math.abs(px(n.value) - px(l.value)))
+      const zone = Math.min(snapPx, 0.4 * Math.min(...gaps, Infinity))
+      const dist = Math.abs(px(l.value) - ratio * rect.width)
+      if (dist <= zone && dist < bestDist) {
         best = l.value
+        bestDist = dist
       }
-    }
+    })
     return best ?? raw
   }
 
@@ -121,20 +146,22 @@ export function Slider({
       </div>
       {landmarks.length > 0 && (
         <div className="relative h-4" style={mono}>
-          {landmarks.map((l) => (
-            <button
-              key={l.value}
-              type="button"
-              onClick={() => onChange(l.value)}
-              aria-label={l.label}
-              className={`absolute top-0 -translate-x-1/2 px-1 text-[10px] tabular-nums transition-colors ${
-                l.value === value ? 'text-accent' : 'text-text-muted/70'
-              }`}
-              style={{ left: `${pct(l.value)}%` }}
-            >
-              {l.value}
-            </button>
-          ))}
+          {landmarks
+            .filter((l) => l.numbered !== false)
+            .map((l) => (
+              <button
+                key={l.value}
+                type="button"
+                onClick={() => onChange(l.value)}
+                aria-label={l.label}
+                className={`absolute top-0 -translate-x-1/2 px-1 text-[10px] tabular-nums transition-colors ${
+                  l.value === value ? 'text-accent' : 'text-text-muted/70'
+                }`}
+                style={{ left: `${pct(l.value)}%` }}
+              >
+                {l.value}
+              </button>
+            ))}
         </div>
       )}
     </div>
