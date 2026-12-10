@@ -23,10 +23,11 @@ export function ProgressionPicker({
 }: {
   progId: string | null
   keyPc: number
-  onPick: (id: string | null) => void
+  onPick: (id: string) => void
   onKey: (pc: number) => void
   onClose: () => void
 }) {
+  // progId is the last pick; it stays highlighted while chords are off too.
   const current = PROGRESSIONS.find((p) => p.id === progId) ?? null
   const mode: Mode = current?.mode ?? 'major'
 
@@ -101,12 +102,6 @@ export function ProgressionPicker({
           ref={listRef}
           className="border-border min-h-0 flex-1 overflow-y-auto overscroll-contain border-t px-3 pt-2 pb-4"
         >
-          <Row
-            selected={progId === null}
-            title="Click only"
-            subtitle="No chords"
-            onClick={() => onPick(null)}
-          />
           {PROGRESSION_GROUPS.map((g) => (
             <div key={g}>
               <div

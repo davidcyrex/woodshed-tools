@@ -20,7 +20,7 @@ const TEMPO_LANDMARKS: Landmark[] = [
   { value: 144, label: 'Allegro' },
   { value: 180, label: 'Presto' },
 ]
-const TEMPO_SNAP = 4
+const TEMPO_SNAP = 6
 
 type Meter = 'binary' | 'ternary'
 
@@ -64,7 +64,10 @@ const TEMPO_STEPS: { id: string; label: string; step: number }[] = [
 const MAX_BPM = 280
 
 interface ProgressionSettings {
+  /** Last progression picked; kept while chords are off so On brings it back. */
   progId: string | null
+  /** Chords on. Off is the plain click. */
+  enabled: boolean
   keyPc: number
   rotation: string
   tempoStep: string
@@ -73,6 +76,7 @@ interface ProgressionSettings {
 const PROG_STORAGE_KEY = 'woodshed_tools_progression_v1'
 const PROG_DEFAULTS: ProgressionSettings = {
   progId: null,
+  enabled: false,
   keyPc: 0,
   rotation: 'off',
   tempoStep: '0',
@@ -83,8 +87,10 @@ function readProgSettings(): ProgressionSettings {
     const raw = localStorage.getItem(PROG_STORAGE_KEY)
     if (!raw) return { ...PROG_DEFAULTS }
     const p = JSON.parse(raw) as Partial<ProgressionSettings>
+    const progId = findProgression(p.progId ?? null)?.id ?? null
     return {
-      progId: findProgression(p.progId ?? null)?.id ?? null,
+      progId,
+      enabled: progId !== null && (typeof p.enabled === 'boolean' ? p.enabled : true),
       keyPc: typeof p.keyPc === 'number' ? ((p.keyPc % 12) + 12) % 12 : 0,
       rotation: ROTATIONS.some((r) => r.id === p.rotation) ? p.rotation! : 'off',
       tempoStep: TEMPO_STEPS.some((t) => t.id === p.tempoStep) ? p.tempoStep! : '0',
@@ -127,7 +133,8 @@ export function MetronomeView() {
   const [tapCount, setTapCount] = useState(0)
 
   const [progSettings, setProgSettings] = useState<ProgressionSettings>(readProgSettings)
-  const prog = findProgression(progSettings.progId)
+  const picked = findProgression(progSettings.progId)
+  const prog = progSettings.enabled ? picked : null
   const rotationStep = ROTATIONS.find((r) => r.id === progSettings.rotation)!.step
   const tempoStep = TEMPO_STEPS.find((t) => t.id === progSettings.tempoStep)!.step
   const [chordPos, setChordPos] = useState<ChordPosition | null>(null)
@@ -141,7 +148,7 @@ export function MetronomeView() {
   function updateProg(patch: Partial<ProgressionSettings>) {
     // A new progression or key restarts at the next downbeat; clear the
     // highlight until then.
-    if ('progId' in patch || 'keyPc' in patch) setChordPos(null)
+    if ('progId' in patch || 'keyPc' in patch || 'enabled' in patch) setChordPos(null)
     setProgSettings((prev) => {
       const next = { ...prev, ...patch }
       try {
@@ -396,59 +403,105 @@ export function MetronomeView() {
 
       {/* Progression */}
       <div className="border-border flex flex-col gap-[clamp(0.5rem,1.6cqh,0.875rem)] border-t pt-[clamp(0.625rem,2cqh,1rem)]">
-        <button
-          type="button"
-          onClick={() => setPickerOpen(true)}
-          aria-haspopup="dialog"
-          className="border-border bg-surface/40 active:border-accent flex w-full items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-text-muted text-[10px] tracking-[0.3em]" style={mono}>
-              PROGRESSION
-            </span>
-            <span className="truncate text-[15px] text-white">
-              {prog ? prog.name : 'Click only'}
-            </span>
-          </span>
-          {prog && (
-            <span
-              className="bg-accent/15 text-accent shrink-0 rounded-lg px-2.5 py-1 text-[15px]"
-              style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
-            >
-              {keyName(progSettings.keyPc, prog.mode)}
-              {prog.mode === 'minor' ? 'm' : ''}
-            </span>
-          )}
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className="text-text-muted size-4 shrink-0"
+        <div className="flex items-stretch gap-2">
+          {/* Chords on / off. Off is the plain click; On brings back the last
+              progression, or opens the picker if none was chosen yet. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={progSettings.enabled}
+            aria-label="Chords"
+            onClick={() => {
+              if (progSettings.enabled) updateProg({ enabled: false })
+              else if (picked) updateProg({ enabled: true })
+              else setPickerOpen(true)
+            }}
+            className={`flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border transition-colors ${
+              progSettings.enabled ? 'bg-accent/15 border-accent' : 'border-border bg-surface/40'
+            }`}
           >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </button>
+            <span
+              className={`relative h-5 w-9 rounded-full transition-colors ${
+                progSettings.enabled ? 'bg-accent' : 'bg-border'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${
+                  progSettings.enabled ? 'left-[1.125rem]' : 'left-0.5'
+                }`}
+              />
+            </span>
+            <span
+              className={`text-[10px] tracking-[0.2em] ${
+                progSettings.enabled ? 'text-white' : 'text-text-muted'
+              }`}
+              style={mono}
+            >
+              {progSettings.enabled ? 'CHORDS' : 'CLICK'}
+            </span>
+          </button>
 
-        {prog && (
-          <>
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            aria-haspopup="dialog"
+            className="border-border bg-surface/40 active:border-accent flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-text-muted text-[10px] tracking-[0.3em]" style={mono}>
+                PROGRESSION
+              </span>
+              <span className={`truncate text-[15px] ${prog ? 'text-white' : 'text-text-muted'}`}>
+                {picked ? picked.name : 'Choose one'}
+              </span>
+            </span>
+            {picked && (
+              <span
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-[15px] ${
+                  prog ? 'bg-accent/15 text-accent' : 'text-text-muted bg-border/40'
+                }`}
+                style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
+              >
+                {keyName(progSettings.keyPc, picked.mode)}
+                {picked.mode === 'minor' ? 'm' : ''}
+              </span>
+            )}
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="text-text-muted size-4 shrink-0"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+
+        {picked && (
+          // Hidden, not removed, while chords are off, so the switch above
+          // stays under the finger instead of jumping when the rows go.
+          <div
+            aria-hidden={!prog}
+            className={`flex flex-col gap-[clamp(0.5rem,1.6cqh,0.875rem)] ${prog ? '' : 'invisible'}`}
+          >
             <div className="flex items-center gap-3">
               <span
                 className="text-text-muted border-border min-w-9 shrink-0 border-r pr-3 text-[11px] tracking-[0.1em]"
                 style={mono}
               >
-                {keyName(shownKey, prog.mode)}
-                {prog.mode === 'minor' ? 'm' : ''}
+                {keyName(shownKey, picked.mode)}
+                {picked.mode === 'minor' ? 'm' : ''}
                 {chordPos && chordPos.loop > 0 ? ` · ×${chordPos.loop + 1}` : ''}
               </span>
               <div
                 ref={chordStripRef}
                 className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none]"
               >
-                {prog.chords.map((ch, i) => {
+                {picked.chords.map((ch, i) => {
                   const active = clicking && chordPos?.index === i
                   return (
                     <span
@@ -458,7 +511,7 @@ export function MetronomeView() {
                       }`}
                       style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
                     >
-                      {chordSymbol(ch, shownKey, prog.mode)}
+                      {chordSymbol(ch, shownKey, picked.mode)}
                     </span>
                   )
                 })}
@@ -488,7 +541,7 @@ export function MetronomeView() {
                 />
               </div>
             </div>
-          </>
+          </div>
         )}
       </div>
 
@@ -497,7 +550,7 @@ export function MetronomeView() {
           progId={progSettings.progId}
           keyPc={progSettings.keyPc}
           onPick={(id) => {
-            updateProg({ progId: id })
+            updateProg({ progId: id, enabled: true })
             setPickerOpen(false)
           }}
           onKey={(pc) => updateProg({ keyPc: pc })}
