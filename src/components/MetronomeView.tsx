@@ -10,16 +10,12 @@ import { ProgressionPicker } from './ProgressionPicker'
 import { Slider, type Landmark } from './Slider'
 import { display, mono } from './styles'
 
-// The common tempos, marked on the slider. The thumb sticks to them when the
-// finger comes within TEMPO_SNAP bpm.
-const TEMPO_LANDMARKS: Landmark[] = [
-  { value: 60, label: 'Largo' },
-  { value: 76, label: 'Adagio' },
-  { value: 100, label: 'Andante' },
-  { value: 120, label: 'Moderato' },
-  { value: 144, label: 'Allegro' },
-  { value: 180, label: 'Presto' },
-]
+// Tempo milestones every 20 bpm, marked on the slider. The thumb sticks to
+// them when the finger comes within TEMPO_SNAP bpm.
+const TEMPO_LANDMARKS: Landmark[] = Array.from({ length: 10 }, (_, i) => {
+  const value = 40 + i * 20
+  return { value, label: `${value} BPM` }
+})
 const TEMPO_SNAP = 6
 
 type Meter = 'binary' | 'ternary'
@@ -223,6 +219,12 @@ export function MetronomeView() {
     strip.scrollTo({ left, behavior: 'smooth' })
   }, [chordPos])
 
+  function toggleChords() {
+    if (progSettings.enabled) updateProg({ enabled: false })
+    else if (picked) updateProg({ enabled: true })
+    else setPickerOpen(true)
+  }
+
   async function toggleClick() {
     const m = metronomeRef.current
     if (!m) return
@@ -343,7 +345,6 @@ export function MetronomeView() {
             onChange={setBpm}
             landmarks={TEMPO_LANDMARKS}
             snap={TEMPO_SNAP}
-            log
           />
         </div>
         <button
@@ -401,125 +402,30 @@ export function MetronomeView() {
         </div>
       </div>
 
-      {/* Progression */}
+      {/* Progression. The chord rows sit above the bar, so turning chords on
+          or off grows or shrinks the space above it: the bar itself stays
+          put just over Start, and the switch never moves under the finger. */}
       <div className="border-border flex flex-col gap-[clamp(0.5rem,1.6cqh,0.875rem)] border-t pt-[clamp(0.625rem,2cqh,1rem)]">
-        <div className="flex items-stretch gap-2">
-          {/* Chords on / off. Off is the plain click; On brings back the last
-              progression, or opens the picker if none was chosen yet. */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={progSettings.enabled}
-            aria-label="Chords"
-            onClick={() => {
-              if (progSettings.enabled) updateProg({ enabled: false })
-              else if (picked) updateProg({ enabled: true })
-              else setPickerOpen(true)
-            }}
-            className={`flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border transition-colors ${
-              progSettings.enabled ? 'bg-accent/15 border-accent' : 'border-border bg-surface/40'
-            }`}
-          >
-            <span
-              className={`relative h-5 w-9 rounded-full transition-colors ${
-                progSettings.enabled ? 'bg-accent' : 'bg-border'
-              }`}
+        {prog && (
+          <>
+            <div
+              ref={chordStripRef}
+              className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none]"
             >
-              <span
-                className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${
-                  progSettings.enabled ? 'left-[1.125rem]' : 'left-0.5'
-                }`}
-              />
-            </span>
-            <span
-              className={`text-[10px] tracking-[0.2em] ${
-                progSettings.enabled ? 'text-white' : 'text-text-muted'
-              }`}
-              style={mono}
-            >
-              {progSettings.enabled ? 'CHORDS' : 'CLICK'}
-            </span>
-          </button>
-
-          {/* Only shown while chords are on. Hidden rather than removed, so
-              the row keeps its height and the switch never moves. */}
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            aria-haspopup="dialog"
-            aria-hidden={!prog}
-            tabIndex={prog ? 0 : -1}
-            className={`${prog ? '' : 'invisible'} border-border bg-surface/40 active:border-accent flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3.5 py-[clamp(0.5rem,1.4cqh,0.75rem)] text-left transition-colors`}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-text-muted text-[10px] tracking-[0.3em]" style={mono}>
-                PROGRESSION
-              </span>
-              <span className={`truncate text-[15px] ${prog ? 'text-white' : 'text-text-muted'}`}>
-                {picked ? picked.name : 'Choose one'}
-              </span>
-            </span>
-            {picked && (
-              <span
-                className={`shrink-0 rounded-lg px-2.5 py-1 text-[15px] ${
-                  prog ? 'bg-accent/15 text-accent' : 'text-text-muted bg-border/40'
-                }`}
-                style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
-              >
-                {keyName(progSettings.keyPc, picked.mode)}
-                {picked.mode === 'minor' ? 'm' : ''}
-              </span>
-            )}
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="text-text-muted size-4 shrink-0"
-            >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </button>
-        </div>
-
-        {picked && (
-          // Hidden, not removed, while chords are off, so the switch above
-          // stays under the finger instead of jumping when the rows go.
-          <div
-            aria-hidden={!prog}
-            className={`flex flex-col gap-[clamp(0.5rem,1.6cqh,0.875rem)] ${prog ? '' : 'invisible'}`}
-          >
-            <div className="flex items-center gap-3">
-              <span
-                className="text-text-muted border-border min-w-9 shrink-0 border-r pr-3 text-[11px] tracking-[0.1em]"
-                style={mono}
-              >
-                {keyName(shownKey, picked.mode)}
-                {picked.mode === 'minor' ? 'm' : ''}
-                {chordPos && chordPos.loop > 0 ? ` · ×${chordPos.loop + 1}` : ''}
-              </span>
-              <div
-                ref={chordStripRef}
-                className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none]"
-              >
-                {picked.chords.map((ch, i) => {
-                  const active = clicking && chordPos?.index === i
-                  return (
-                    <span
-                      key={i}
-                      className={`shrink-0 rounded-lg border px-2.5 py-1 text-[15px] whitespace-nowrap transition-colors ${
-                        active ? 'bg-accent border-accent text-black' : 'border-border text-text'
-                      }`}
-                      style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
-                    >
-                      {chordSymbol(ch, shownKey, picked.mode)}
-                    </span>
-                  )
-                })}
-              </div>
+              {prog.chords.map((ch, i) => {
+                const active = clicking && chordPos?.index === i
+                return (
+                  <span
+                    key={i}
+                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-[15px] whitespace-nowrap transition-colors ${
+                      active ? 'bg-accent border-accent text-black' : 'border-border text-text'
+                    }`}
+                    style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
+                  >
+                    {chordSymbol(ch, shownKey, prog.mode)}
+                  </span>
+                )
+              })}
             </div>
             <div className="flex items-end justify-between gap-3">
               <div className="flex flex-col gap-1.5">
@@ -545,8 +451,92 @@ export function MetronomeView() {
                 />
               </div>
             </div>
-          </div>
+          </>
         )}
+
+        <div
+          className={`flex min-h-[3.5rem] items-stretch overflow-hidden rounded-2xl border transition-colors ${
+            prog ? 'border-accent/50 bg-accent/10' : 'border-border bg-surface/40'
+          }`}
+        >
+          {/* Chords on / off. Off is the plain click; On brings back the last
+              progression, or opens the picker if none was chosen yet. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={progSettings.enabled}
+            aria-label="Play chords"
+            onClick={toggleChords}
+            className="flex shrink-0 items-center px-4"
+          >
+            <span
+              className={`relative h-6 w-11 rounded-full transition-colors ${
+                prog ? 'bg-accent' : 'bg-border'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] motion-reduce:transition-none ${
+                  prog ? 'left-[1.375rem]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+          <span className={`my-2.5 w-px shrink-0 ${prog ? 'bg-accent/30' : 'bg-border'}`} />
+
+          {prog ? (
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              aria-haspopup="dialog"
+              aria-label={`Progression: ${prog.name} in ${keyName(shownKey, prog.mode)}. Change`}
+              className="flex min-w-0 flex-1 items-center gap-2.5 px-3.5 text-left"
+            >
+              <span
+                className="min-w-0 flex-1 truncate text-[17px] text-white"
+                style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 500' }}
+              >
+                {prog.name}
+              </span>
+              {chordPos && chordPos.loop > 0 && (
+                <span className="text-text-muted shrink-0 text-[11px] tabular-nums" style={mono}>
+                  ×{chordPos.loop + 1}
+                </span>
+              )}
+              <span
+                className="bg-accent shrink-0 rounded-lg px-2.5 py-0.5 text-[15px] text-black"
+                style={{ ...display, fontVariationSettings: '"opsz" 48, "wght" 600' }}
+              >
+                {keyName(shownKey, prog.mode)}
+                {prog.mode === 'minor' ? 'm' : ''}
+              </span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="text-text-muted size-4 shrink-0"
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleChords}
+              className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-3.5 text-left"
+            >
+              <span className="text-[15px] text-white">Click only</span>
+              <span className="text-text-muted truncate text-[12px]">
+                {picked
+                  ? `Turn on to play ${picked.name} in ${keyName(progSettings.keyPc, picked.mode)}${picked.mode === 'minor' ? 'm' : ''}`
+                  : 'Turn on to play over a chord progression'}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {pickerOpen && (

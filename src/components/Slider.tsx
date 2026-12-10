@@ -126,7 +126,7 @@ export function Slider({
               key={l.value}
               type="button"
               onClick={() => onChange(l.value)}
-              aria-label={`${l.label}, ${l.value}`}
+              aria-label={l.label}
               className={`absolute top-0 -translate-x-1/2 px-1 text-[10px] tabular-nums transition-colors ${
                 l.value === value ? 'text-accent' : 'text-text-muted/70'
               }`}
